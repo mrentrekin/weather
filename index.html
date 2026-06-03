@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Weather</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .stage {
+    width: 100vmin;
+    height: 100vmin;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  svg.icon {
+    width: 60%;
+    height: 60%;
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+
+<script>
+const WMO = {
+  0:  'clear',         1: 'mostly-clear',  2: 'partly-cloudy', 3: 'overcast',
+  45: 'fog',          48: 'fog',
+  51: 'drizzle',      53: 'drizzle',       55: 'drizzle',
+  61: 'rain',         63: 'rain',          65: 'rain-heavy',
+  71: 'snow',         73: 'snow',          75: 'snow-heavy',   77: 'snow',
+  80: 'rain',         81: 'rain',          82: 'rain-heavy',
+  85: 'snow',         86: 'snow-heavy',
+  95: 'thunder',      96: 'thunder',       99: 'thunder',
+};
+
+// Stroke weight and style constants for consistency
+const SW = 2;        // standard stroke width
+const SWH = 1.5;     // hairline stroke width
+const CAP = 'round';
+const JOIN = 'round';
+
+const ICONS = {
+
+  // ── Sun: circle with evenly spaced rays
+  clear: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <circle cx="50" cy="50" r="16" stroke-width="${SW}"/>
+    ${Array.from({length:8},(_,i)=>{
+      const a = (i*45-90)*Math.PI/180;
+      return `<line x1="${50+22*Math.cos(a)}" y1="${50+22*Math.sin(a)}"
+                    x2="${50+30*Math.cos(a)}" y2="${50+30*Math.sin(a)}"
+                    stroke-width="${SW}"/>`;
+    }).join('')}
+  </svg>`,
+
+  // ── Mostly clear: smaller sun, one cloud arc low
+  'mostly-clear': `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <!-- sun -->
+    <circle cx="38" cy="36" r="10" stroke-width="${SW}"/>
+    ${Array.from({length:8},(_,i)=>{
+      const a = (i*45-90)*Math.PI/180;
+      return `<line x1="${38+14*Math.cos(a)}" y1="${36+14*Math.sin(a)}"
+                    x2="${38+20*Math.cos(a)}" y2="${36+20*Math.sin(a)}"
+                    stroke-width="${SWH}"/>`;
+    }).join('')}
+    <!-- cloud -->
+    <path d="M24,68 Q24,58 34,58 Q36,50 46,52 Q52,44 62,48 Q72,48 72,58 Q80,58 80,66 Q80,74 72,74 L32,74 Q24,74 24,68 Z"
+      stroke-width="${SW}"/>
+  </svg>`,
+
+  // ── Partly cloudy: larger cloud, partially obscured sun behind
+  'partly-cloudy': `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <!-- sun behind (clipped feel via opacity) -->
+    <circle cx="36" cy="34" r="12" stroke-width="${SW}" opacity="0.35"/>
+    ${Array.from({length:8},(_,i)=>{
+      const a = (i*45-90)*Math.PI/180;
+      return `<line x1="${36+16*Math.cos(a)}" y1="${34+16*Math.sin(a)}"
+                    x2="${36+22*Math.cos(a)}" y2="${34+22*Math.sin(a)}"
+                    stroke-width="${SWH}" opacity="0.35"/>`;
+    }).join('')}
+    <!-- cloud front -->
+    <path d="M20,70 Q20,60 30,60 Q32,52 44,53 Q50,44 62,49 Q74,49 74,60 Q82,60 82,68 Q82,76 74,76 L28,76 Q20,76 20,70 Z"
+      stroke-width="${SW}"/>
+  </svg>`,
+
+  // ── Overcast: single full cloud
+  overcast: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-width="${SW}" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <path d="M18,62 Q18,50 30,50 Q33,40 46,41 Q52,30 66,36 Q78,36 78,48 Q88,50 88,62 Q88,72 78,72 L28,72 Q18,72 18,62 Z"/>
+  </svg>`,
+
+  // ── Fog: three parallel horizontal lines, staggered widths
+  fog: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    stroke="#fff" stroke-linecap="${CAP}">
+    <line x1="18" y1="38" x2="82" y2="38" stroke-width="${SW}"/>
+    <line x1="24" y1="50" x2="76" y2="50" stroke-width="${SW}"/>
+    <line x1="18" y1="62" x2="82" y2="62" stroke-width="${SW}"/>
+    <line x1="28" y1="74" x2="72" y2="74" stroke-width="${SWH}" opacity="0.5"/>
+  </svg>`,
+
+  // ── Drizzle: cloud + light dotted drops
+  drizzle: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <path d="M20,52 Q20,42 30,42 Q32,33 44,34 Q50,25 62,30 Q72,30 72,42 Q80,42 80,52 Q80,60 72,60 L28,60 Q20,60 20,52 Z"
+      stroke-width="${SW}"/>
+    ${[[36,70],[50,74],[64,70],[43,82],[57,82]].map(([x,y])=>
+      `<circle cx="${x}" cy="${y}" r="2" fill="#fff" stroke="none"/>`
+    ).join('')}
+  </svg>`,
+
+  // ── Rain: cloud + angled strokes
+  rain: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <path d="M18,48 Q18,38 28,38 Q30,29 42,30 Q48,21 60,26 Q72,26 72,38 Q80,38 80,48 Q80,56 72,56 L26,56 Q18,56 18,48 Z"
+      stroke-width="${SW}"/>
+    ${[[34,66],[44,72],[54,66],[64,72],[74,66],[44,82],[59,82]].map(([x,y])=>
+      `<line x1="${x}" y1="${y}" x2="${x-4}" y2="${y+10}" stroke-width="${SW}"/>`
+    ).join('')}
+  </svg>`,
+
+  'rain-heavy': `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <path d="M16,44 Q16,34 26,34 Q28,25 40,26 Q46,17 60,22 Q74,22 74,34 Q82,34 82,44 Q82,52 74,52 L24,52 Q16,52 16,44 Z"
+      stroke-width="${SW}"/>
+    ${[[28,63],[38,70],[48,63],[58,70],[68,63],[78,70],[33,80],[43,87],[53,80],[63,87],[73,80]].map(([x,y])=>
+      `<line x1="${x}" y1="${y}" x2="${x-4}" y2="${y+10}" stroke-width="${SW}"/>`
+    ).join('')}
+  </svg>`,
+
+  // ── Snow: cloud + asterisk snowflakes
+  snow: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}">
+    <path d="M20,50 Q20,40 30,40 Q32,31 44,32 Q50,23 62,28 Q72,28 72,40 Q80,40 80,50 Q80,58 72,58 L28,58 Q20,58 20,50 Z"
+      stroke-width="${SW}" stroke-linejoin="${JOIN}" fill="none"/>
+    ${[[36,70],[50,76],[64,70],[43,84],[57,84]].map(([cx,cy])=>`
+      <line x1="${cx}" y1="${cy-5}" x2="${cx}" y2="${cy+5}" stroke-width="${SWH}"/>
+      <line x1="${cx-4}" y1="${cy-3}" x2="${cx+4}" y2="${cy+3}" stroke-width="${SWH}"/>
+      <line x1="${cx+4}" y1="${cy-3}" x2="${cx-4}" y2="${cy+3}" stroke-width="${SWH}"/>
+    `).join('')}
+  </svg>`,
+
+  'snow-heavy': `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}">
+    <path d="M16,44 Q16,34 26,34 Q28,25 40,26 Q46,17 60,22 Q74,22 74,34 Q82,34 82,44 Q82,52 74,52 L24,52 Q16,52 16,44 Z"
+      stroke-width="${SW}" stroke-linejoin="${JOIN}" fill="none"/>
+    ${[[28,63],[44,69],[60,63],[76,69],[36,79],[52,85],[68,79]].map(([cx,cy])=>`
+      <line x1="${cx}" y1="${cy-5}" x2="${cx}" y2="${cy+5}" stroke-width="${SWH}"/>
+      <line x1="${cx-4}" y1="${cy-3}" x2="${cx+4}" y2="${cy+3}" stroke-width="${SWH}"/>
+      <line x1="${cx+4}" y1="${cy-3}" x2="${cx-4}" y2="${cy+3}" stroke-width="${SWH}"/>
+    `).join('')}
+  </svg>`,
+
+  // ── Thunder: cloud + lightning bolt
+  thunder: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <path d="M16,44 Q16,34 26,34 Q28,25 40,26 Q46,17 60,22 Q74,22 74,34 Q82,34 82,44 Q82,52 74,52 L24,52 Q16,52 16,44 Z"
+      stroke-width="${SW}"/>
+    <polyline points="57,52 46,68 54,68 43,88 66,62 56,62 65,52"
+      stroke-width="${SW}" fill="#fff"/>
+  </svg>`,
+
+  // ── Moon: clean crescent
+  moon: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    fill="none" stroke="#fff" stroke-width="${SW}" stroke-linecap="${CAP}" stroke-linejoin="${JOIN}">
+    <!-- crescent path: arc of outer circle masked by inner offset circle -->
+    <path d="M56,22 A28,28 0 1,0 56,78 A20,20 0 1,1 56,22 Z" fill="#fff" stroke="none"/>
+  </svg>`,
+
+  // ── Error / unknown
+  error: `<svg class="icon" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"
+    stroke="#fff" stroke-width="${SWH}" stroke-linecap="${CAP}" opacity="0.4">
+    <circle cx="50" cy="50" r="30" fill="none"/>
+    <line x1="36" y1="36" x2="64" y2="64"/>
+    <line x1="64" y1="36" x2="36" y2="64"/>
+  </svg>`,
+};
+
+function isNight() {
+  const h = new Date().getHours();
+  return h < 6 || h >= 20;
+}
+
+function show(key) {
+  document.getElementById('stage').innerHTML = ICONS[key] || ICONS.error;
+}
+
+async function getWeather(lat, lon) {
+  const r = await fetch(
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weathercode`
+  );
+  if (!r.ok) throw new Error('bad response');
+  return r.json();
+}
+
+function paramCoords() {
+  const p = new URLSearchParams(window.location.search);
+  const lat = parseFloat(p.get('lat'));
+  const lon = parseFloat(p.get('lon'));
+  return (!isNaN(lat) && !isNaN(lon)) ? { lat, lon } : null;
+}
+
+async function run({ lat, lon }) {
+  try {
+    const data = await getWeather(lat, lon);
+    const code = data.current.weathercode;
+    let key = WMO[code] || 'overcast';
+    if ((code === 0 || code === 1) && isNight()) key = 'moon';
+    show(key);
+  } catch {
+    show('error');
+  }
+}
+
+async function init() {
+  const coords = paramCoords();
+  if (coords) { run(coords); return; }
+
+  if (!navigator.geolocation) { show('error'); return; }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => run({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+    ()  => show('error'),
+    { timeout: 10000 }
+  );
+}
+
+init();
+</script>
+</body>
+</html>
